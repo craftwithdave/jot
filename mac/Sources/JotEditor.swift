@@ -759,6 +759,8 @@ struct EditorView: NSViewRepresentable {
         var indexVersion = -1
         var revealedLinks: [NSRange] = []          // [Title](url) links restyle showed whole (the caret touches them)
         var lastSel = NSRange(location: 0, length: 0)   // previous selection (revealCaretInCode: which end moved)
+        var pending: [(open: String, close: String)] = []   // ⌘B/⌘I/⌘U/⌘S with no selection: marks put around the next typed text
+        var pendingAt = -1                               // where the caret was when they were asked for
         var mouseAnchor = 0                              // caret the last click left: fixed end of the drag / shift-click after it
         var loading = false                              // a note's text is being put in (don't remember that caret)
 
@@ -874,6 +876,7 @@ struct EditorView: NSViewRepresentable {
         func textViewDidChangeSelection(_ n: Notification) {
             guard let tv = tv else { return }
             if !loading { saveCaret(tv.selectedRange().location) }
+            if !pending.isEmpty, tv.selectedRange() != NSRange(location: pendingAt, length: 0) { pending = [] }
             MainActor.assumeIsolated { model.linkQuery(linkQuery(tv)) }
             revealLinks(tv)
             fixTypingAttributes(tv)
@@ -945,6 +948,19 @@ struct EditorView: NSViewRepresentable {
             let range = NSRange(location: ls.start, length: end - ls.start)
             tv.insertText("[[\(title)]]", replacementRange: range)
             MainActor.assumeIsolated { model.autocomplete = [] }
+        }
+
+        /// pending marks (⌘B etc. with no selection) wrap the first typed text: "**x**", caret before the closing marks
+        func textView(_ textView: NSTextView, shouldChangeTextIn range: NSRange, replacementString str: String?) -> Bool {
+            guard !pending.isEmpty else { return true }
+            let marks = pending
+            pending = []
+            guard let str = str, !str.isEmpty, range.length == 0, range.location == pendingAt,
+                  !str.contains("\n"), !str.contains("\r"), !textView.hasMarkedText() else { return true }
+            let opens = marks.map(\.open).joined(), closes = marks.reversed().map(\.close).joined()
+            textView.insertText(opens + str + closes, replacementRange: range)
+            textView.setSelectedRange(NSRange(location: range.location + ((opens + str) as NSString).length, length: 0))
+            return false
         }
 
         func textView(_ textView: NSTextView, doCommandBy sel: Selector) -> Bool {
@@ -1512,6 +1528,7 @@ struct EditorView: NSViewRepresentable {
             let parts = markable(s0, tv.selectedRange())
             if parts.isEmpty { return }
             if parts.count > 1 { wrapLines(open, close, parts); return }
+            if parts[0].length == 0 { pendingMark(open, close); return }
             if parts[0] != tv.selectedRange() { tv.setSelectedRange(parts[0]) }
             let s = tv.string as NSString, sel = tv.selectedRange()
             let ol = (open as NSString).length, cl = (close as NSString).length
@@ -1531,6 +1548,38 @@ struct EditorView: NSViewRepresentable {
             }
             tv.insertText(open + inner + close, replacementRange: sel)
             tv.setSelectedRange(NSRange(location: sel.location + ol, length: sel.length))
+        }
+        /// no selection: nothing goes into the text (an empty "****" would show); the marks wait for the next typed
+        /// text (textView(_:shouldChangeTextIn:)). Asking again cancels; an empty pair the caret sits in is removed
+        func pendingMark(_ open: String, _ close: String) {
+            guard let tv = tv else { return }
+            let s = tv.string as NSString, c = tv.selectedRange().location
+            let ol = (open as NSString).length, cl = (close as NSString).length
+            if c >= ol, c + cl <= s.length,
+               s.substring(with: NSRange(location: c - ol, length: ol)) == open,
+               s.substring(with: NSRange(location: c, length: cl)) == close {
+                pending = []
+                tv.insertText("", replacementRange: NSRange(location: c - ol, length: ol + cl))
+                tv.setSelectedRange(NSRange(location: c - ol, length: 0))
+                return
+            }
+            if pendingAt != c { pending = [] }
+            pendingAt = c
+            if let i = pending.firstIndex(where: { $0.open == open }) { pending.remove(at: i) } else { pending.append((open, close)) }
+            // the caret / typing look of what's coming (restyle takes over once there's text)
+            var attrs = tv.typingAttributes
+            var font = (attrs[.font] as? NSFont) ?? Style.base
+            if font.pointSize < 2 { font = Style.base }
+            let has = { (o: String) in self.pending.contains { $0.open == o } }
+            font = NSFontManager.shared.convert(font, toNotHaveTrait: [.boldFontMask, .italicFontMask])
+            if has("**") { font = NSFontManager.shared.convert(font, toHaveTrait: .boldFontMask) }
+            if has("*") { font = NSFontManager.shared.convert(font, toHaveTrait: .italicFontMask) }
+            attrs[.font] = font
+            attrs[.foregroundColor] = NSColor.labelColor
+            for (key, o) in [(NSAttributedString.Key.underlineStyle, "<u>"), (.strikethroughStyle, "~~")] {
+                if has(o) { attrs[key] = NSUnderlineStyle.single.rawValue } else { attrs.removeValue(forKey: key) }
+            }
+            tv.typingAttributes = attrs
         }
         /// several lines at once, as one edit: unwrapped if every part already is wrapped, else every part gets wrapped
         func wrapLines(_ open: String, _ close: String, _ parts: [NSRange]) {
