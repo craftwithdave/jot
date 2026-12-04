@@ -177,4 +177,18 @@ class MarkupTest {
         assertEquals("a&\"b'c", t)
         assertEquals(listOf("title function_", "string"), s.map { it.cls })
     }
+
+    @Test fun arrowTyping() {
+        fun type(t: String, at: Int): String? {
+            val old = androidx.compose.ui.text.input.TextFieldValue(t, androidx.compose.ui.text.TextRange(at))
+            val nt = t.substring(0, at) + ">" + t.substring(at)
+            return app.jot.ui.arrowChange(old, androidx.compose.ui.text.input.TextFieldValue(nt, androidx.compose.ui.text.TextRange(at + 1)))?.text
+        }
+        assertEquals("a→", type("a-", 2))
+        assertEquals("a → b", type("a - b", 3))
+        assertEquals(null, type("a", 1))
+        assertEquals(null, type("`a-", 3))
+        assertEquals(null, type("```\na-\n```", 6))
+        assertEquals("`x` a→", type("`x` a-", 6))
+    }
 }

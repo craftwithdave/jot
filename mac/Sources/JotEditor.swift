@@ -952,6 +952,7 @@ struct EditorView: NSViewRepresentable {
 
         /// pending marks (⌘B etc. with no selection) wrap the first typed text: "**x**", caret before the closing marks
         func textView(_ textView: NSTextView, shouldChangeTextIn range: NSRange, replacementString str: String?) -> Bool {
+            if pending.isEmpty, str == ">", arrow(textView, range) { return false }
             guard !pending.isEmpty else { return true }
             let marks = pending
             pending = []
@@ -961,6 +962,23 @@ struct EditorView: NSViewRepresentable {
             textView.insertText(opens + str + closes, replacementRange: range)
             textView.setSelectedRange(NSRange(location: range.location + ((opens + str) as NSString).length, length: 0))
             return false
+        }
+
+        /// typing ">" right after "-" makes "→" (not inside ``` blocks or `inline code`; one ⌘Z brings "->" back)
+        func arrow(_ tv: NSTextView, _ range: NSRange) -> Bool {
+            let s = tv.string as NSString
+            guard range.length == 0, range.location >= 1, range.location <= s.length, !tv.hasMarkedText(),
+                  s.character(at: range.location - 1) == 0x2D else { return false }
+            if (tv.layoutManager as? JotLayoutManager)?.codeBlock(atChar: range.location - 1) != nil { return false }
+            let line = s.lineRange(for: NSRange(location: range.location - 1, length: 0))
+            let before = s.substring(with: NSRange(location: line.location, length: range.location - line.location))
+            if before.filter({ $0 == "`" }).count % 2 == 1 { return false }
+            let r = NSRange(location: range.location - 1, length: 1)
+            guard tv.shouldChangeText(in: r, replacementString: "→") else { return false }
+            tv.textStorage?.replaceCharacters(in: r, with: "→")
+            tv.didChangeText()
+            tv.setSelectedRange(NSRange(location: range.location, length: 0))
+            return true
         }
 
         func textView(_ textView: NSTextView, doCommandBy sel: Selector) -> Bool {

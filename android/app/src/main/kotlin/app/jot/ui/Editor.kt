@@ -386,6 +386,17 @@ fun Ed.tfv() = TextFieldValue(text, TextRange(start, end))
  * a tap inside a [Title](url) link's title opens the url), Backspace / Delete act only on visible text
  * (Markup.smartDelete), Return continues lists.
  */
+/** typing ">" right after "-" makes "→" (not inside code, not on paste) */
+fun arrowChange(old: TextFieldValue, nv: TextFieldValue): TextFieldValue? {
+    if (!old.selection.collapsed || !nv.selection.collapsed || nv.text.length != old.text.length + 1) return null
+    val p = nv.selection.start
+    val t = nv.text
+    if (p < 2 || t[p - 1] != '>' || t[p - 2] != '-' || old.selection.start != p - 1) return null
+    if (old.text != t.removeRange(p - 1, p)) return null
+    if (Markup.inCode(t, p - 1)) return null
+    return TextFieldValue(t.substring(0, p - 2) + "→" + t.substring(p), TextRange(p - 1))
+}
+
 fun editorChange(old: TextFieldValue, nv: TextFieldValue, open: (String) -> Unit = {}, media: (Logic.Media) -> Unit = {}): TextFieldValue {
     if (nv.text == old.text) {
         if (nv.selection.collapsed && nv.selection != old.selection) {
@@ -419,6 +430,7 @@ fun editorChange(old: TextFieldValue, nv: TextFieldValue, open: (String) -> Unit
         }
         return nv
     }
+    arrowChange(old, nv)?.let { return it }
     val k = old.text.length - nv.text.length
     if (old.selection.collapsed && nv.selection.collapsed && (k == 1 || k == 2)) {
         val p = nv.selection.start

@@ -195,6 +195,14 @@ object Markup {
         Fence(m.range.first until closeAt + 3, m.range.first..firstEnd, closeAt until closeAt + 3)
     }.toList()
 
+    /** is position i inside a ``` block or an inline `code` span */
+    fun inCode(s: String, i: Int): Boolean {
+        if (fences(s).any { i in it.block }) return true
+        val ls = lineStart(s, i)
+        return CODE.findAll(s.substring(ls, lineEnd(s, ls))).any { (i - ls) in it.range } ||
+            s.substring(ls, i).count { it == '`' } % 2 == 1
+    }
+
     /** which characters are formatting symbols that are not shown (true = hidden); `shown` = links shown whole */
     fun hidden(s: String, shown: List<IntRange> = emptyList()): BooleanArray {
         val h = BooleanArray(s.length)
