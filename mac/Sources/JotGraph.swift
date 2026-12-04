@@ -82,16 +82,16 @@ final class GraphSim {
 
 struct GraphView: View {
     @EnvironmentObject var model: AppModel
-    @State private var sim = GraphSim()
-    @State private var offset = CGSize.zero
-    @State private var dragBase = CGSize.zero
-    @State private var scale: CGFloat = 1
-    @State private var scaleBase: CGFloat = 1
-    @State private var hover: Int?
-    @State private var dragging: Int?
-    @State private var ticks = 0
-    @State private var settled = false
-    @State private var filter = ""
+    @ViewState private var sim = GraphSim()
+    @ViewState private var offset = CGSize.zero
+    @ViewState private var dragBase = CGSize.zero
+    @ViewState private var scale: CGFloat = 1
+    @ViewState private var scaleBase: CGFloat = 1
+    @ViewState private var hover: Int?
+    @ViewState private var dragging: Int?
+    @ViewState private var ticks = 0
+    @ViewState private var settled = false
+    @ViewState private var filter = ""
 
     var body: some View {
         GeometryReader { geo in

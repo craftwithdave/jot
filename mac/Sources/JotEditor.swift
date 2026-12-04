@@ -952,7 +952,7 @@ struct EditorView: NSViewRepresentable {
 
         /// pending marks (⌘B etc. with no selection) wrap the first typed text: "**x**", caret before the closing marks
         func textView(_ textView: NSTextView, shouldChangeTextIn range: NSRange, replacementString str: String?) -> Bool {
-            if pending.isEmpty, str == ">", arrow(textView, range) { return false }
+            if pending.isEmpty, str == ">" { arrow(textView, range) }
             guard !pending.isEmpty else { return true }
             let marks = pending
             pending = []
@@ -964,21 +964,27 @@ struct EditorView: NSViewRepresentable {
             return false
         }
 
-        /// typing ">" right after "-" makes "→" (not inside ``` blocks or `inline code`; one ⌘Z brings "->" back)
-        func arrow(_ tv: NSTextView, _ range: NSRange) -> Bool {
+        /// typing ">" right after "-" makes "→" (not inside ``` blocks or `inline code`). The ">" is typed first and
+        /// swapped right after, as its own undo step, so one ⌘Z brings "->" back
+        func arrow(_ tv: NSTextView, _ range: NSRange) {
             let s = tv.string as NSString
             guard range.length == 0, range.location >= 1, range.location <= s.length, !tv.hasMarkedText(),
-                  s.character(at: range.location - 1) == 0x2D else { return false }
-            if (tv.layoutManager as? JotLayoutManager)?.codeBlock(atChar: range.location - 1) != nil { return false }
+                  s.character(at: range.location - 1) == 0x2D else { return }
+            if (tv.layoutManager as? JotLayoutManager)?.codeBlock(atChar: range.location - 1) != nil { return }
             let line = s.lineRange(for: NSRange(location: range.location - 1, length: 0))
             let before = s.substring(with: NSRange(location: line.location, length: range.location - line.location))
-            if before.filter({ $0 == "`" }).count % 2 == 1 { return false }
-            let r = NSRange(location: range.location - 1, length: 1)
-            guard tv.shouldChangeText(in: r, replacementString: "→") else { return false }
-            tv.textStorage?.replaceCharacters(in: r, with: "→")
-            tv.didChangeText()
-            tv.setSelectedRange(NSRange(location: range.location, length: 0))
-            return true
+            if before.filter({ $0 == "`" }).count % 2 == 1 { return }
+            let r = NSRange(location: range.location - 1, length: 2)
+            DispatchQueue.main.async { [weak tv] in
+                guard let tv = tv else { return }
+                let now = tv.string as NSString
+                guard NSMaxRange(r) <= now.length, now.substring(with: r) == "->" else { return }
+                let caret = tv.selectedRange()
+                tv.breakUndoCoalescing()
+                tv.insertText("→", replacementRange: r)
+                tv.breakUndoCoalescing()
+                if caret.location > NSMaxRange(r) { tv.setSelectedRange(NSRange(location: caret.location - 1, length: caret.length)) }
+            }
         }
 
         func textView(_ textView: NSTextView, doCommandBy sel: Selector) -> Bool {

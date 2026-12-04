@@ -2,6 +2,10 @@
 import AppKit
 import SwiftUI
 
+/// `@State` under another name: newer Command Line Tools treat `@State` as a macro and don't ship its plugin
+/// (SwiftUIMacros), so the app wouldn't build. A typealias can only mean the property wrapper.
+typealias ViewState = SwiftUI.State
+
 struct Blur: NSViewRepresentable {
     var material: NSVisualEffectView.Material = .hudWindow
     func makeNSView(context: Context) -> NSVisualEffectView {
@@ -131,7 +135,7 @@ struct RootView: View {
 
 struct UnlockView: View {
     @EnvironmentObject var model: AppModel
-    @State private var pass = ""
+    @ViewState private var pass = ""
     var body: some View {
         VStack(spacing: 14) {
             Image(systemName: "square.and.pencil").font(.system(size: 34, weight: .semibold)).foregroundStyle(.tint)
@@ -255,7 +259,7 @@ struct FormatButton: View {
     let symbol: String
     let help: String
     let action: () -> Void
-    @State private var hover = false
+    @ViewState private var hover = false
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol).font(.system(size: 13, weight: .medium))
@@ -274,7 +278,7 @@ struct FormatMenu: View {
     let help: String
     let items: [(String, String)]
     let act: (String) -> Void
-    @State private var hover = false
+    @ViewState private var hover = false
     var body: some View {
         Button { popUp() } label: {
             HStack(spacing: 3) {
@@ -313,7 +317,7 @@ struct IconButton: View {
     let help: String
     var on = false
     let action: () -> Void
-    @State private var hover = false
+    @ViewState private var hover = false
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol).font(.system(size: 15, weight: .medium)).frame(width: 32, height: 30)
@@ -328,7 +332,7 @@ struct IconButton: View {
 /// the macOS close button (the panel is borderless, so it draws its own): gray, red with × when hovered. Hides the panel.
 struct CloseButton: View {
     let action: () -> Void
-    @State private var hover = false
+    @ViewState private var hover = false
     var body: some View {
         Button(action: action) {
             ZStack {
@@ -439,7 +443,7 @@ struct CommandField: NSViewRepresentable {
 /// ⌘K: search notes (titles and text) in a small glass panel; pin / delete from the list
 struct SwitcherView: View {
     @EnvironmentObject var model: AppModel
-    @State private var confirmDelete: String?           // row asking "Delete?" (alerts don't show on the borderless panel)
+    @ViewState private var confirmDelete: String?           // row asking "Delete?" (alerts don't show on the borderless panel)
     var body: some View {
         let rows = model.switcherRows()
         // section titles (Pinned / Reading List & Ideas / Notes) where the section changes; only without a search,
@@ -532,7 +536,7 @@ struct SwitcherRow: View {
     let delete: () -> Void
     var confirm: () -> Void = {}
     var cancel: () -> Void = {}
-    @State private var hover = false
+    @ViewState private var hover = false
     var body: some View {
         if confirming { confirmBody } else { normalBody }
     }
@@ -596,7 +600,7 @@ struct RowAction: View {
     let help: String
     var on = false
     let action: () -> Void
-    @State private var hover = false
+    @ViewState private var hover = false
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol).font(.system(size: 11, weight: .medium))
